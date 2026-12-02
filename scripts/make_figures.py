@@ -1,6 +1,6 @@
 """Draw the report figures from the committed pool and grid results.
 
-Writes pool_composition.png.
+Writes pool_composition.png and results_by_selector.png.
 
 Example:
   python3 scripts/make_figures.py
@@ -8,6 +8,7 @@ Example:
 import argparse
 import csv
 import json
+from collections import defaultdict
 from pathlib import Path
 
 import matplotlib
@@ -17,6 +18,13 @@ import matplotlib.pyplot as plt  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 POOLS = ("C0", "C1_50", "C3")
+SELECTORS = (
+    ("unfiltered", "Unfiltered"),
+    ("exact_dedup", "Exact dedup"),
+    ("semantic_dedup", "Semantic dedup"),
+    ("source_balanced", "Source balanced"),
+    ("source_behavior", "Source behavior"),
+)
 DPI = 300
 
 
@@ -40,14 +48,49 @@ def pool_composition(pool_stats, out):
     plt.close(fig)
 
 
+def starting_score(per_task):
+    # The parent skill is the same in every run, so any one run gives its score.
+    solved = defaultdict(int)
+    for r in read_rows(per_task):
+        solved[r["run_id"]] += int(r["parent_solved"])
+    return next(iter(solved.values()))
+
+
+def results_by_selector(comparison, per_task, out):
+    stats = {(r["pool"], r["selector"]): r for r in read_rows(comparison) if r["pool"] in POOLS}
+    width = 0.8 / len(SELECTORS)
+    fig, ax = plt.subplots(figsize=(5.5, 4))
+    for i, (key, label) in enumerate(SELECTORS):
+        xs = [p + (i - (len(SELECTORS) - 1) / 2) * width for p in range(len(POOLS))]
+        means = [float(stats[(pool, key)]["mean_test"]) for pool in POOLS]
+        sds = [float(stats[(pool, key)]["sd_test"]) for pool in POOLS]
+        ax.bar(xs, means, width, yerr=sds, capsize=2, label=label)
+    ax.axhline(starting_score(per_task), linestyle="--", color="gray", label="Starting skill")
+    ax.set_xticks(range(len(POOLS)))
+    ax.set_xticklabels(POOLS)
+    ax.set_xlabel("Feedback pool")
+    ax.set_ylabel("Test tasks solved (out of 30)")
+    ax.set_ylim(0, 30)
+    ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.2), ncol=3, fontsize=8)
+    fig.tight_layout()
+    # bbox_inches keeps the legend below the axes inside the image
+    fig.savefig(out, dpi=DPI, bbox_inches="tight")
+    plt.close(fig)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--out", type=Path, default=ROOT / "figures", help="folder for the PNG files")
     args = parser.parse_args(argv)
     args.out.mkdir(parents=True, exist_ok=True)
 
+    analysis = ROOT / "results" / "analysis"
+    per_task = ROOT / "results" / "grid_openrouter" / "report" / "test_per_task.csv"
     pool_composition(ROOT / "pools" / "grid" / "pool_stats.csv", args.out / "pool_composition.png")
-    print(args.out / "pool_composition.png")
+    results_by_selector(analysis / "selector_comparison.csv", per_task,
+                        args.out / "results_by_selector.png")
+    for name in ("pool_composition", "results_by_selector"):
+        print(args.out / f"{name}.png")
     return 0
 
 
