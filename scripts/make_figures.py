@@ -1,6 +1,6 @@
 """Draw the report figures from the committed pool and grid results.
 
-Writes pool_composition.png and results_by_selector.png.
+Writes pool_composition.png, results_by_selector.png and identical_feedback.png.
 
 Example:
   python3 scripts/make_figures.py
@@ -78,6 +78,21 @@ def results_by_selector(comparison, per_task, out):
     plt.close(fig)
 
 
+def identical_feedback(pairs, out):
+    fig, ax = plt.subplots(figsize=(4.5, 4))
+    for r in read_rows(pairs):
+        ys = [int(r["unfiltered_test"]), int(r["source_balanced_test"])]
+        ax.plot([0, 1], ys, marker="o", label=f"{r['pool']}, seed {r['seed']}")
+    ax.set_xticks([0, 1])
+    ax.set_xticklabels(["Unfiltered", "Source balanced"])
+    ax.set_xlim(-0.3, 1.3)
+    ax.set_ylabel("Test tasks solved (out of 30)")
+    ax.legend(fontsize=8)
+    fig.tight_layout()
+    fig.savefig(out, dpi=DPI)
+    plt.close(fig)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--out", type=Path, default=ROOT / "figures", help="folder for the PNG files")
@@ -89,7 +104,8 @@ def main(argv=None):
     pool_composition(ROOT / "pools" / "grid" / "pool_stats.csv", args.out / "pool_composition.png")
     results_by_selector(analysis / "selector_comparison.csv", per_task,
                         args.out / "results_by_selector.png")
-    for name in ("pool_composition", "results_by_selector"):
+    identical_feedback(analysis / "identical_feedback.csv", args.out / "identical_feedback.png")
+    for name in ("pool_composition", "results_by_selector", "identical_feedback"):
         print(args.out / f"{name}.png")
     return 0
 
